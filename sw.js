@@ -1,13 +1,14 @@
 // Bump this on every deploy.
-const CACHE = 'collector-shell-v51';
+const CACHE = 'collector-shell-v53';
 
 // The app shell is revalidated against the network on every reload (`no-cache`
 // means the server is asked, not the local copy). Serving it from cache first
 // is what hid a fix — the client kept the previous build until this name
 // changed, so a deploy could look like it did nothing.
-const SHELL = ['./', './index.html', './app.js', './db.js', './color.js', './style.css', './icon.svg', './logo.svg', './manifest.webmanifest'];
+const SHELL = ['./', './index.html', './app.js', './db.js', './color.js', './style.css', './icon.svg', './logo.svg', './manifest.webmanifest', './intro.png'];
 const SHELL_PATHS = new Set(SHELL.map((p) => new URL(p, self.location.href).pathname));
 SHELL_PATHS.add(new URL('./', self.location.href).pathname);
+const INTRO_URL = new URL('./intro.png', self.location.href).href;
 
 function isShell(request) {
   if (request.mode === 'navigate') return true;
@@ -46,6 +47,20 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
+
+      // The intro animation is decorative, so unlike the shell it is served
+      // cache-first: a revalidation round trip is never worth delaying it.
+      if (new URL(request.url).pathname.endsWith('/intro.png')) {
+        const hit = await cache.match(INTRO_URL);
+        if (hit) return hit;
+        try {
+          const full = await fetch(INTRO_URL);
+          if (full && full.status === 200) cache.put(INTRO_URL, full.clone()).catch(() => {});
+          return full;
+        } catch {
+          return Response.error();
+        }
+      }
 
       if (isShell(request)) {
         try {
